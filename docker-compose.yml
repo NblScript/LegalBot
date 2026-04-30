@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  # API Gateway
+  gateway:
+    image: nginx:alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./web:/usr/share/nginx/html:ro
+    depends_on:
+      - law-retrieval
+      - contract-review
+      - chat
+
+  # 法规检索服务
+  law-retrieval:
+    build: .
+    command: uvicorn services.law-retrieval.main:app --host 0.0.0.0 --port 8001
+    volumes:
+      - .:/app
+      - ./data/laws:/app/data/laws
+    ports:
+      - "8001:8001"
+    environment:
+      - LAW_RETRIEVAL_PORT=8001
+
+  # 合同审查服务
+  contract-review:
+    build: .
+    command: uvicorn services.contract-review.main:app --host 0.0.0.0 --port 8002
+    volumes:
+      - .:/app
+    ports:
+      - "8002:8002"
+    environment:
+      - CONTRACT_REVIEW_PORT=8002
+
+  # 对话服务
+  chat:
+    build: .
+    command: uvicorn services.chat.main:app --host 0.0.0.0 --port 8003
+    volumes:
+      - .:/app
+    ports:
+      - "8003:8003"
+    environment:
+      - CHAT_PORT=8003
+      - LAW_RETRIEVAL_URL=http://law-retrieval:8001
+      - LLM_PROVIDER=${LLM_PROVIDER:-openai}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+
+  # PostgreSQL（可选，用于持久化）
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: legalbot
+      POSTGRES_PASSWORD: legalbot123
+      POSTGRES_DB: legalbot
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  # Redis（可选，用于缓存）
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  postgres_data:
